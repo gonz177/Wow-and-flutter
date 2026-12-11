@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111418">
+<title>Wow &amp; Flutter Meter</title>
+<style>
+  :root {
+    --bg: #111418; --card: #1a1f26; --line: #2a313b; --text: #e6e9ee; --dim: #8b95a3;
+    --ok: #3ecf8e; --warn: #f5b942; --bad: #ff5d5d; --accent: #5aa9ff; --accent2: #c38bff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 12px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header .status { color: var(--dim); font-size: 13px; flex: 1; min-width: 160px; }
+  button { font: inherit; border: 1px solid var(--line); background: #222934; color: var(--text);
+    padding: 8px 16px; border-radius: 8px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #06121f; font-weight: 600; }
+  button.primary.running { background: var(--bad); border-color: var(--bad); color: #1d0505; }
+  main { display: grid; gap: 12px; padding: 12px; grid-template-columns: repeat(12, 1fr); max-width: 1400px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+  .card h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); font-weight: 600; }
+  .span12 { grid-column: span 12; } .span8 { grid-column: span 8; } .span7 { grid-column: span 7; }
+  .span6 { grid-column: span 6; } .span5 { grid-column: span 5; } .span4 { grid-column: span 4; }
+  @media (max-width: 900px) { .span8, .span7, .span6, .span5, .span4 { grid-column: span 12; } }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); }
+  input, select { font: inherit; background: #10141a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 8px; min-width: 0; }
+  input[type=number] { width: 100px; }
+  select { max-width: 260px; }
+  .hidden { display: none !important; }
+
+  /* speed */
+  .speed-top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  .bignum { font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .sub { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .advice { margin-top: 12px; padding: 14px; border-radius: 10px; font-size: 22px; font-weight: 700;
+    text-align: center; background: #222934; transition: background .2s; }
+  .advice small { display: block; font-size: 13px; font-weight: 400; color: var(--text); opacity: .85; margin-top: 4px; }
+  .advice.ok { background: rgba(62,207,142,.18); color: var(--ok); }
+  .advice.fast, .advice.slow { background: rgba(245,185,66,.16); color: var(--warn); }
+  .advice.far { background: rgba(255,93,93,.16); color: var(--bad); }
+  canvas { width: 100%; display: block; }
+  #gauge { height: 86px; margin-top: 10px; }
+
+  /* W&F */
+  .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .metric { background: #141920; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .metric .k { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+  .metric .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metric.main { grid-column: span 2; }
+  .metric.main .v { font-size: 40px; }
+  .rating { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 99px; margin-left: 8px; vertical-align: middle; font-weight: 600; }
+
+  /* level */
+  .meter { height: 14px; background: #10141a; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; position: relative; }
+  .meter > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--ok) 0%, var(--ok) 75%, var(--warn) 88%, var(--bad) 100%); background-size: var(--full, 100%) 100%; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .kv span:nth-child(odd) { color: var(--dim); }
+  .warnings { margin-top: 10px; font-size: 13px; }
+  .warnings div { padding: 6px 8px; border-radius: 6px; margin-top: 6px; background: rgba(255,93,93,.14); color: #ffb3b3; }
+  .warnings div.info { background: rgba(90,169,255,.12); color: #b9d9ff; }
+
+  .chart { height: 200px; }
+  .chart.tall { height: 240px; }
+  .legend { font-size: 12px; color: var(--dim); margin-top: 6px; }
+  .legend b { font-weight: 600; }
+  ul.peaks { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+  ul.peaks li { margin: 6px 0; }
+  ul.peaks .hint { color: var(--dim); font-size: 13px; }
+  details summary { cursor: pointer; color: var(--accent); }
+  .help { color: #c6ccd5; font-size: 14px; }
+  .help li { margin: 4px 0; }
+  code { background: #10141a; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wow &amp; Flutter Meter</h1>
+  <div class="status" id="status">Stopped. Pick a source and press Start.</div>
+  <button id="startBtn" class="primary">Start</button>
+</header>
+
+<main>
+  <!-- SETUP -->
+  <section class="card span12">
+    <h2>Setup</h2>
+    <div class="row">
+      <label>Source
+        <select id="source">
+          <option value="live">Audio input (line-in / mic)</option>
+          <option value="test">Built-in test signal (demo)</option>
+          <option value="file">Audio file (recording of the tape)</option>
+        </select>
+      </label>
+      <label class="live-only">Input device
+        <select id="device"><option value="">Default input</option></select>
+      </label>
+      <label>Channel
+        <select id="channel">
+          <option value="mix">Mix (L+R)</option>
+          <option value="0">Left</option>
+          <option value="1">Right</option>
+        </select>
+      </label>
+      <label>Test tone on tape (Hz)
+        <input type="number" id="fnom" value="3000" step="1" min="200" max="15000">
+      </label>
+      <label>Speed tolerance (±%)
+        <input type="number" id="tol" value="0.3" step="0.05" min="0.01" max="5">
+      </label>
+      <label class="file-only hidden">Audio file
+        <input type="file" id="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.m4a">
+      </label>
+    </div>
+    <div class="row test-only hidden" style="margin-top:10px">
+      <label>Speed error (%)<input type="number" id="tSpeed" value="0.8" step="0.1"></label>
+      <label>Wow freq (Hz)<input type="number" id="tWowF" value="0.9" step="0.1" min="0.1"></label>
+      <label>Wow depth (% peak)<input type="number" id="tWowD" value="0.08" step="0.01" min="0"></label>
+      <label>Flutter freq (Hz)<input type="number" id="tFlF" value="12" step="0.5" min="0.1"></label>
+      <label>Flutter depth (% peak)<input type="number" id="tFlD" value="0.04" step="0.01" min="0"></label>
+      <label>Noise (dB rel. tone)<input type="number" id="tNoise" value="-40" step="5" max="0"></label>
+    </div>
+  </section>
+
+  <!-- SPEED -->
+  <section class="card span7">
+    <h2>Tape speed</h2>
+    <div class="speed-top">
+      <div class="bignum" id="speedPct">—</div>
+      <div class="sub">
+        <div>Measured: <b id="speedHz">—</b> Hz &nbsp;(nominal <span id="nomHz">3000</span> Hz)</div>
+        <div>Long-term average (8 s): <b id="speedLong">—</b> &nbsp;·&nbsp; drift (last 30 s): <b id="speedDrift">—</b></div>
+      </div>
+    </div>
+    <canvas id="gauge"></canvas>
+    <div class="advice" id="advice">Waiting for signal…<small>Play the test tape and press Start.</small></div>
+  </section>
+
+  <!-- W&F -->
+  <section class="card span5">
+    <h2>Wow &amp; flutter</h2>
+    <div class="metrics">
+      <div class="metric main"><div class="k">DIN / IEC weighted peak (2<span style="text-transform:none">σ</span>)</div><div class="v"><span id="wfPeak">—</span><span class="rating" id="wfRating"></span></div></div>
+      <div class="metric"><div class="k">Weighted RMS (JIS / WRMS)</div><div class="v" id="wfWrms">—</div></div>
+      <div class="metric"><div class="k">Unweighted RMS</div><div class="v" id="wfUrms">—</div></div>
+      <div class="metric"><div class="k">Wow (0.5–6 Hz, RMS)</div><div class="v" id="wfWow">—</div></div>
+      <div class="metric"><div class="k">Flutter (6–200 Hz, RMS)</div><div class="v" id="wfFlutter">—</div></div>
+    </div>
+    <div class="legend" id="wfNote">Analysis window: 4 s. Numbers settle ~4 s after the tone starts.</div>
+  </section>
+
+  <!-- SIGNAL -->
+  <section class="card span4">
+    <h2>Input signal</h2>
+    <div class="meter" title="Input peak level"><div id="levelBar"></div></div>
+    <div class="kv">
+      <span>Peak level</span><span id="lvlPeak">—</span>
+      <span>Tone level</span><span id="lvlTone">—</span>
+      <span>Tone purity</span><span id="lvlPurity">—</span>
+      <span>Sample rate</span><span id="sr">—</span>
+      <span>Dropouts</span><span id="dropouts">0</span>
+    </div>
+    <div class="warnings" id="warnings"></div>
+  </section>
+
+  <!-- DEVIATION -->
+  <section class="card span8">
+    <h2>Speed deviation over time (last 10 s)</h2>
+    <canvas id="devChart" class="chart"></canvas>
+    <div class="legend"><b style="color:var(--accent)">Blue</b>: instantaneous deviation from the average speed, in %. Slow waves are wow; fast ripple is flutter.</div>
+  </section>
+
+  <!-- SPECTRUM -->
+  <section class="card span8">
+    <h2>Flutter spectrum</h2>
+    <canvas id="specChart" class="chart tall"></canvas>
+    <div class="legend"><b style="color:var(--accent)">Blue</b>: peak deviation per frequency (%), unweighted. <b style="color:var(--accent2)">Purple</b>: DIN/IEC weighting curve. Dashed lines: rotation rates of the parts entered under Diagnosis.</div>
+  </section>
+
+  <!-- DIAGNOSIS -->
+  <section class="card span4">
+    <h2>Diagnosis</h2>
+    <div class="row">
+      <label>Tape speed
+        <select id="tapeSpeed">
+          <option value="47.625">4.76 cm/s (cassette)</option>
+          <option value="95.25">9.5 cm/s (3¾ ips)</option>
+          <option value="190.5" selected>19 cm/s (7½ ips)</option>
+          <option value="381">38 cm/s (15 ips)</option>
+        </select>
+      </label>
+      <label>Capstan Ø (mm)<input type="number" id="capD" placeholder="e.g. 2.5" step="0.1" min="0"></label>
+      <label>Pinch roller Ø (mm)<input type="number" id="rollD" placeholder="e.g. 13" step="0.1" min="0"></label>
+    </div>
+    <ul class="peaks" id="peaks"><li class="hint">Strongest flutter components show here while measuring.</li></ul>
+  </section>
+
+  <!-- DRIFT -->
+  <section class="card span12">
+    <h2>Speed history (last 2 min)</h2>
+    <canvas id="driftChart" class="chart"></canvas>
+    <div class="legend">Average speed error (%), sampled 4× per second. The green band is your tolerance. Use it to watch the speed settle while you turn the trimmer.</div>
+  </section>
+
+  <section class="card span12 help">
+    <details>
+      <summary>How to use</summary>
+      <ol>
+        <li>Connect the deck's <b>line out</b> (or headphone out) to the computer's or phone's audio input. Use a USB audio interface or a headset adapter if needed. Pick it under <i>Input device</i> (the list fills in once you allow microphone access).</li>
+        <li>Enter the tone frequency on your test tape (3000 Hz, or 3150 Hz for DIN/IEC tapes). Press <b>Start</b> and play the tape.</li>
+        <li>Set the playback level so the meter peaks at about 30–80 %. Keep it out of the red. If you see a clipping warning, turn the level down.</li>
+        <li><b>Speed:</b> follow the big instruction. Turn the deck's speed trimmer (often a small pot on the motor or the motor board) a little at a time. If the needle moves toward the centre, keep turning that way. If it moves away, turn the other way. Stop when it reads “ON SPEED”.</li>
+        <li><b>Wow &amp; flutter:</b> the speed trimmer doesn't change this; mechanical work does (belts, pinch roller, capstan, tape tension, cleaning). After each change, watch the weighted figure: lower is better. The spectrum and diagnosis panels show which frequency is causing most of it.</li>
+      </ol>
+      <p>Accuracy notes: speed accuracy depends on the sound card's clock (usually within ±0.005 %), which is far better than any tape transport. Wow and flutter use the DIN/IEC 60386 weighting curve. The “peak” value uses the common 2σ estimate, not a hardware quasi-peak detector. Readings can differ slightly from a dedicated meter, but they're reliable for adjusting and comparing.</p>
+      <p>Browsers only allow audio input on <code>https://</code> pages or on <code>localhost</code>. See the README for how to run it.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+/* ===================================================================
+ * DSP core: quadrature FM demodulator.
+ * Runs inside an AudioWorklet (or ScriptProcessor fallback).
+ * Mixes the input with a complex oscillator at the nominal frequency,
+ * low-pass filters I/Q (6th-order Butterworth, 600 Hz) and decimates to
+ * ~2 kHz. The main thread turns the phase increments into instantaneous
+ * frequency.
+ * =================================================================== */
+class DemodCore {
+  constructor(fs) {
+    this.fs = fs;
+    this.fref = 3000;
+    this.channel = 'mix';
+    this.D = Math.max(1, Math.round(fs / 2000));
+    this.fsd = fs / this.D;
+    this.ph = 0;
+    this.cnt = 0;
+    const fc = 600, Qs = [0.5176380902, 0.7071067812, 1.9318516526];
+    this.sec = Qs.map(Q => {
+      const w0 = 2 * Math.PI * fc / fs, c = Math.cos(w0), al = Math.sin(w0) / (2 * Q), a0 = 1 + al;
+      return [(1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, -2 * c / a0, (1 - al) / a0];
+    });
+    this.zI = new Float64Array(6);
+    this.zQ = new Float64Array(6);
+    this.outI = []; this.outQ = [];
+    this.ss = 0; this.pk = 0; this.nraw = 0;
+    this.zc = 0; this.armed = false; this.hyst = 0.001;
+  }
+  set(o) {
+    if (o.fref) this.fref = o.fref;
+    if (o.channel !== undefined) this.channel = o.channel;
+  }
+  process(chans) {
+    const n = chans[0].length, nch = chans.length;
+    const w = 2 * Math.PI * this.fref / this.fs, TWO_PI = 2 * Math.PI;
+    const sec = this.sec, zI = this.zI, zQ = this.zQ;
+    const mode = this.channel;
+    const chSel = mode === 'mix' ? -1 : Math.min(+mode, nch - 1);
+    let ph = this.ph, cnt = this.cnt, ss = this.ss, pk = this.pk, zc = this.zc, armed = this.armed;
+    const h = this.hyst;
+    for (let i = 0; i < n; i++) {
+      let x;
+      if (chSel >= 0) x = chans[chSel][i];
+      else { x = 0; for (let c = 0; c < nch; c++) x += chans[c][i]; x /= nch; }
+      ss += x * x;
+      const ax = x < 0 ? -x : x; if (ax > pk) pk = ax;
+      // rough zero-crossing counter with hysteresis (finds the tone when it's far from nominal)
+      if (x < -h) armed = true; else if (armed && x > h) { zc++; armed = false; }
+      let I = x * Math.cos(ph), Q = -x * Math.sin(ph);
+      ph += w; if (ph > TWO_PI) ph -= TWO_PI;
+      for (let s = 0; s < 3; s++) {
+        const b = sec[s], k = s * 2;
+        let y = b[0] * I + zI[k];
+        zI[k] = b[1] * I - b[3] * y + zI[k + 1];
+        zI[k + 1] = b[2] * I - b[4] * y;
+        I = y;
+        y = b[0] * Q + zQ[k];
+        zQ[k] = b[1] * Q - b[3] * y + zQ[k + 1];
+        zQ[k + 1] = b[2] * Q - b[4] * y;
+        Q = y;
+      }
+      if (++cnt >= this.D) { cnt = 0; this.outI.push(I); this.outQ.push(Q); }
+    }
+    this.ph = ph; this.cnt = cnt; this.ss = ss; this.pk = pk; this.zc = zc; this.armed = armed;
+    this.nraw += n;
+  }
+  take() {
+    if (this.outI.length < 128) return null;
+    const rms = Math.sqrt(this.ss / this.nraw);
+    const m = {
+      i: Float64Array.from(this.outI), q: Float64Array.from(this.outQ),
+      rms, peak: this.pk, roughF: this.zc / (this.nraw / this.fs),
+      fref: this.fref, fsd: this.fsd, fs: this.fs
+    };
+    this.hyst = Math.max(1e-4, rms * 0.3);
+    this.outI = []; this.outQ = []; this.ss = 0; this.pk = 0; this.nraw = 0; this.zc = 0;
+    return m;
+  }
+}
+
+const WORKLET_SRC = DemodCore.toString() + `
+class DemodProc extends AudioWorkletProcessor {
+  constructor() { super(); this.core = new DemodCore(sampleRate); this.port.onmessage = e => this.core.set(e.data); }
+  process(inputs) {
+    const inp = inputs[0];
+    if (inp && inp.length && inp[0].length) {
+      this.core.process(inp);
+      const m = this.core.take();
+      if (m) this.port.postMessage(m, [m.i.buffer, m.q.buffer]);
+    }
+    return true;
+  }
+}
+registerProcessor('demod-proc', DemodProc);`;
+
+/* ===================================================================
+ * Weighting (IEC 60386 / DIN 45507), interpolated in dB vs log f.
+ * =================================================================== */
+const WEIGHT_TABLE = [
+  [0.1, -48], [0.2, -30.6], [0.315, -19.7], [0.4, -15.0], [0.63, -8.4], [0.8, -6.0], [1.0, -4.2],
+  [1.6, -1.8], [2.0, -0.9], [4.0, 0], [6.3, -0.9], [10, -2.1], [20, -5.9], [40, -10.4],
+  [63, -14.2], [100, -17.3], [200, -23.0]
+];
+function weightDb(f) {
+  if (f <= WEIGHT_TABLE[0][0]) return -60;
+  const T = WEIGHT_TABLE;
+  if (f >= T[T.length - 1][0]) {
+    const [f1, d1] = T[T.length - 1];
+    return d1 - 6.02 * Math.log2(f / f1);
+  }
+  for (let i = 1; i < T.length; i++) {
+    if (f <= T[i][0]) {
+      const [f0, d0] = T[i - 1], [f1, d1] = T[i];
+      const t = Math.log(f / f0) / Math.log(f1 / f0);
+      return d0 + t * (d1 - d0);
+    }
+  }
+  return -60;
+}
+const weightLin = f => Math.pow(10, weightDb(f) / 20);
+
+/* ===================================================================
+ * FFT (in-place radix-2)
+ * =================================================================== */
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+
+/* ===================================================================
+ * App state
+ * =================================================================== */
+const $ = id => document.getElementById(id);
+const RB = 1 << 17;                  // ~65 s of frequency samples at 2 kHz
+const S = {
+  ctx: null, node: null, stream: null, nodes: [], running: false, wakeLock: null,
+  freq: new Float64Array(RB), count: 0, fsd: 2000, fs: 0,
+  lastI: 0, lastQ: 0, haveLast: false, ampRef: 0, lastValidF: 0,
+  rms: 0, peak: 0, toneAmp: 0, roughF: 0, dropouts: 0, inDropout: false, skip: 0,
+  history: [],                       // {t, err}
+  gaugeRange: 1, lastAnalysis: 0, result: null, fref: 3000,
+  test: null
+};
+
+function fnom() { const v = parseFloat($('fnom').value); return v > 0 ? v : 3000; }
+function tol() { const v = parseFloat($('tol').value); return v > 0 ? v : 0.3; }
+
+function resetBuffers() {
+  S.count = 0; S.haveLast = false; S.ampRef = 0; S.lastValidF = 0;
+  S.dropouts = 0; S.inDropout = false; S.history = []; S.result = null;
+  S.skip = 400; // ignore the filter start-up transient (~0.2 s)
+}
+
+/* ---------- incoming demodulated blocks ---------- */
+function onBlock(m) {
+  S.fsd = m.fsd; S.fs = m.fs;
+  S.rms = S.rms * 0.6 + m.rms * 0.4;
+  S.peak = Math.max(m.peak, S.peak * 0.85);
+  S.roughF = m.roughF;
+  if (m.fref !== S.fref) return; // stale block after a nominal-frequency change
+  const k2pi = m.fsd / (2 * Math.PI);
+  let ampSum = 0;
+  for (let k = 0; k < m.i.length; k++) {
+    const I = m.i[k], Q = m.q[k];
+    const amp = 2 * Math.hypot(I, Q);
+    ampSum += amp;
+    let f;
+    if (S.haveLast) {
+      const re = I * S.lastI + Q * S.lastQ, im = Q * S.lastI - I * S.lastQ;
+      f = m.fref + Math.atan2(im, re) * k2pi;
+    } else { f = m.fref; }
+    S.lastI = I; S.lastQ = Q; S.haveLast = true;
+    if (S.skip > 0) { S.skip--; continue; }
+    // dropout gating: hold the last good value when the tone collapses
+    S.ampRef = S.ampRef === 0 ? amp : S.ampRef + (amp - S.ampRef) * 0.0005;
+    const bad = amp < 0.3 * S.ampRef || amp < 1e-5;
+    if (bad) {
+      if (!S.inDropout && S.ampRef > 1e-4) S.dropouts++;
+      S.inDropout = true;
+      f = S.lastValidF || f;
+    } else {
+      S.inDropout = false;
+      S.lastValidF = f;
+    }
+    S.freq[S.count % RB] = f;
+    S.count++;
+  }
+  S.toneAmp = ampSum / m.i.length;
+}
+
+function lastN(n) {
+  n = Math.min(n, S.count, RB);
+  const out = new Float64Array(n);
+  const start = S.count - n;
+  for (let i = 0; i < n; i++) out[i] = S.freq[(start + i) % RB];
+  return out;
+}
+const mean = a => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s / a.length; };
+
+/* ---------- analysis ---------- */
+function analyze() {
+  const fsd = S.fsd, n = S.count;
+  const toneRms = S.toneAmp / Math.SQRT2;
+  const purity = S.rms > 0 ? Math.min(1, toneRms / S.rms) : 0;
+  const r = { purity, toneRms, ready: false, wf: null };
+  const nom = fnom();
+  if (n < fsd * 0.5) { S.result = r; return; }
+
+  const short = lastN(Math.round(fsd * 2));
+  const fShort = mean(short);
+  const long = lastN(Math.round(fsd * 8));
+  const fLong = mean(long);
+  r.fShort = fShort; r.fLong = fLong;
+  r.err = (fShort / nom - 1) * 100;
+  r.errLong = (fLong / nom - 1) * 100;
+  r.ready = true;
+
+  if (purity > 0.3) {
+    const now = performance.now() / 1000;
+    S.history.push({ t: now, err: r.err });
+    while (S.history.length && now - S.history[0].t > 120) S.history.shift();
+    const h30 = S.history.filter(p => now - p.t <= 30);
+    if (h30.length > 8) {
+      let lo = Infinity, hi = -Infinity;
+      for (const p of h30) { lo = Math.min(lo, p.err); hi = Math.max(hi, p.err); }
+      r.drift = hi - lo;
+    }
+  }
+
+  // Wow & flutter
+  let N = 8192;
+  while (N > n && N > 2048) N >>= 1;
+  if (n >= N) {
+    const x = lastN(N);
+    const mu = mean(x);
+    // relative deviation, linear detrend
+    let sx = 0, sxx = 0, sy = 0, sxy = 0;
+    for (let i = 0; i < N; i++) { const y = x[i] / mu - 1; x[i] = y; sx += i; sxx += i * i; sy += y; sxy += i * y; }
+    const slope = (N * sxy - sx * sy) / (N * sxx - sx * sx), icpt = (sy - slope * sx) / N;
+    const re = new Float64Array(N), im = new Float64Array(N);
+    let sw = 0, sw2 = 0;
+    for (let i = 0; i < N; i++) {
+      const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+      re[i] = (x[i] - slope * i - icpt) * w;
+      sw += w; sw2 += w * w;
+    }
+    fft(re, im);
+    const df = fsd / N, half = N / 2;
+    const amp = new Float64Array(half);   // sinusoid peak amplitude (fraction)
+    const pw = 2 / (N * sw2);
+    let pU = 0, pW = 0, pWow = 0, pFl = 0;
+    for (let k = 1; k < half; k++) {
+      const f = k * df, P = re[k] * re[k] + im[k] * im[k];
+      amp[k] = 2 * Math.sqrt(P) / sw;
+      if (f < 0.5 || f > 200) continue;
+      const p = P * pw;
+      pU += p;
+      const wl = weightLin(f);
+      pW += p * wl * wl;
+      if (f < 6) pWow += p; else pFl += p;
+    }
+    r.wf = {
+      urms: Math.sqrt(pU) * 100, wrms: Math.sqrt(pW) * 100, peak2s: 2 * Math.sqrt(pW) * 100,
+      wow: Math.sqrt(pWow) * 100, flutter: Math.sqrt(pFl) * 100, N, df, amp
+    };
+    // spectral peaks (weighted contribution decides ranking)
+    const peaks = [];
+    for (let k = 2; k < half - 1; k++) {
+      const f = k * df;
+      if (f < 0.4 || f > 200) continue;
+      if (amp[k] > amp[k - 1] && amp[k] >= amp[k + 1]) {
+        const a = amp[k - 1], b = amp[k], c = amp[k + 1];
+        const d = (a - c) / (2 * (a - 2 * b + c) || 1);
+        const fp = (k + Math.max(-0.5, Math.min(0.5, d))) * df;
+        // amplitude from the power in the window's main lobe (immune to scalloping)
+        let pl = 0;
+        for (let j = Math.max(1, k - 2); j <= Math.min(half - 1, k + 2); j++) pl += (re[j] * re[j] + im[j] * im[j]) * pw;
+        const ap = Math.sqrt(2 * pl);
+        peaks.push({ f: fp, a: ap * 100, w: ap * weightLin(fp) * 100 });
+      }
+    }
+    peaks.sort((p, q) => q.w - p.w);
+    r.peaks = peaks.slice(0, 4).filter(p => p.a > 0.002);
+  }
+  S.result = r;
+}
+
+/* ===================================================================
+ * Rendering
+ * =================================================================== */
+function setupCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return { g, w, h };
+}
+const fmtPct = (v, d = 3) => (v >= 0 ? '+' : '') + v.toFixed(d) + ' %';
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function drawGauge(err) {
+  const { g, w, h } = setupCanvas($('gauge'));
+  const ranges = [0.25, 0.5, 1, 2, 5, 10];
+  if (err !== undefined) {
+    const a = Math.abs(err);
+    let R = S.gaugeRange;
+    if (a > 0.92 * R) R = ranges.find(x => a < 0.92 * x) || 10;
+    else { const smaller = ranges.filter(x => x < R).pop(); if (smaller && a < 0.6 * smaller) R = smaller; }
+    if (R < tol() * 1.5) R = ranges.find(x => x >= tol() * 1.5) || 10;
+    S.gaugeRange = R;
+  }
+  const R = S.gaugeRange, padX = 14, y0 = 26, bh = 22, W = w - 2 * padX;
+  const X = v => padX + (Math.max(-R, Math.min(R, v)) + R) / (2 * R) * W;
+  g.fillStyle = '#10141a'; g.fillRect(padX, y0, W, bh);
+  const t = tol();
+  g.fillStyle = 'rgba(62,207,142,.35)'; g.fillRect(X(-t), y0, X(t) - X(-t), bh);
+  g.fillStyle = css('--dim'); g.font = '11px -apple-system, sans-serif'; g.textAlign = 'center';
+  for (let i = -4; i <= 4; i++) {
+    const v = R * i / 4, x = X(v);
+    g.fillRect(x - 0.5, y0 + bh, 1, i % 2 ? 4 : 7);
+    if (i % 2 === 0) g.fillText((v > 0 ? '+' : '') + (+v.toFixed(3)) + '%', x, y0 + bh + 19);
+  }
+  g.font = '600 11px -apple-system, sans-serif';
+  g.textAlign = 'left'; g.fillText('◀ SLOW', padX, 14);
+  g.textAlign = 'right'; g.fillText('FAST ▶', padX + W, 14);
+  g.textAlign = 'center'; g.fillStyle = css('--ok'); g.fillText('ON SPEED', X(0), 14);
+  if (err !== undefined) {
+    const x = X(err);
+    const col = Math.abs(err) <= t ? css('--ok') : css('--warn');
+    g.fillStyle = col;
+    g.beginPath(); g.moveTo(x, y0 - 4); g.lineTo(x - 7, y0 - 13); g.lineTo(x + 7, y0 - 13); g.closePath(); g.fill();
+    g.fillRect(x - 2, y0 - 4, 4, bh + 8);
+  }
+}
+
+function drawDeviation() {
+  const { g, w, h } = setupCanvas($('devChart'));
+  const fsd = S.fsd, n = Math.min(S.count, Math.round(fsd * 10));
+  const padL = 52, padB = 18, W = w - padL - 6, H = h - padB - 6;
+  if (n < 50) { axisMsg(g, w, h, 'No data yet'); return; }
+  const x = lastN(n), mu = S.result && S.result.fLong ? S.result.fLong : mean(x);
+  let mx = 0;
+  for (let i = 0; i < n; i++) { const v = (x[i] / mu - 1) * 100; x[i] = v; mx = Math.max(mx, Math.abs(v)); }
+  const scales = [0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10];
+  const R = scales.find(s => mx <= s * 0.95) || 10;
+  const Y = v => 6 + H / 2 - v / R * H / 2;
+  grid(g, padL, 6, W, H);
+  g.fillStyle = css('--dim'); g.font = '11px -apple-system, sans-serif'; g.textAlign = 'right';
+  for (const v of [R, R / 2, 0, -R / 2, -R]) g.fillText((v > 0 ? '+' : '') + (+v.toFixed(3)) + '%', padL - 4, Y(v) + 4);
+  g.textAlign = 'center';
+  const secs = n / fsd;
+  for (let s = 0; s <= Math.floor(secs); s += 2) g.fillText('-' + (Math.round(secs) - s) + 's', padL + s / secs * W, h - 4);
+  // min/max per pixel column
+  g.strokeStyle = css('--accent'); g.lineWidth = 1.2; g.beginPath();
+  const cols = Math.max(1, Math.floor(W));
+  for (let c = 0; c < cols; c++) {
+    const a = Math.floor(c / cols * n), b = Math.max(a + 1, Math.floor((c + 1) / cols * n));
+    let lo = Infinity, hi = -Infinity;
+    for (let i = a; i < b; i++) { lo = Math.min(lo, x[i]); hi = Math.max(hi, x[i]); }
+    g.moveTo(padL + c + 0.5, Y(hi)); g.lineTo(padL + c + 0.5, Y(lo) + 0.5);
+  }
+  g.stroke();
+  // line through the samples so a slow wave reads as a line, not a band
+  g.beginPath();
+  for (let c = 0; c < cols; c++) {
+    const i = Math.min(n - 1, Math.floor(c / cols * n));
+    const y = Y(x[i]);
+    c ? g.lineTo(padL + c, y) : g.moveTo(padL + c, y);
+  }
+  g.stroke();
+}
+
+function mechFreqs() {
+  const v = parseFloat($('tapeSpeed').value);
+  const out = [];
+  const cd = parseFloat($('capD').value), rd = parseFloat($('rollD').value);
+  if (cd > 0) out.push({ name: 'Capstan', f: v / (Math.PI * cd) });
+  if (rd > 0) out.push({ name: 'Pinch roller', f: v / (Math.PI * rd) });
+  return out;
+}
+
+function drawSpectrum() {
+  const { g, w, h } = setupCanvas($('specChart'));
+  const padL = 52, padB = 18, padT = 6, W = w - padL - 8, H = h - padB - padT;
+  const fmin = 0.3, fmax = 250;
+  const X = f => padL + Math.log(f / fmin) / Math.log(fmax / fmin) * W;
+  const r = S.result;
+  grid(g, padL, padT, W, H, true);
+  g.fillStyle = css('--dim'); g.font = '11px -apple-system, sans-serif'; g.textAlign = 'center';
+  for (const f of [0.5, 1, 2, 5, 10, 20, 50, 100, 200]) {
+    g.fillText(f + '', X(f), h - 4);
+    g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(X(f), padT, 1, H); g.fillStyle = css('--dim');
+  }
+  if (!r || !r.wf) { axisMsg(g, w, h, 'Collecting… (needs ~1–4 s of tone)'); return; }
+  const amp = r.wf.amp, df = r.wf.df;
+  let mx = 0;
+  for (let k = 1; k < amp.length; k++) { const f = k * df; if (f >= fmin && f <= fmax) mx = Math.max(mx, amp[k] * 100); }
+  const scales = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5];
+  const R = scales.find(s => mx <= s * 0.95) || 5;
+  const Y = v => padT + H - v / R * H;
+  g.textAlign = 'right';
+  for (const v of [R, R / 2, 0]) g.fillText((+v.toFixed(3)) + '%', padL - 4, Y(v) + 4);
+  // mechanical markers
+  g.setLineDash([4, 4]); g.lineWidth = 1;
+  for (const m of mechFreqs()) {
+    for (let hN = 1; hN <= 3; hN++) {
+      const f = m.f * hN; if (f < fmin || f > fmax) continue;
+      g.strokeStyle = m.name === 'Capstan' ? 'rgba(245,185,66,.7)' : 'rgba(62,207,142,.7)';
+      g.beginPath(); g.moveTo(X(f), padT); g.lineTo(X(f), padT + H); g.stroke();
+      if (hN === 1) { g.fillStyle = g.strokeStyle; g.textAlign = 'left'; g.fillText(m.name, X(f) + 3, padT + 12); }
+    }
+  }
+  g.setLineDash([]);
+  // spectrum
+  g.strokeStyle = css('--accent'); g.lineWidth = 1.4; g.beginPath();
+  let started = false;
+  for (let k = 1; k < amp.length; k++) {
+    const f = k * df; if (f < fmin) continue; if (f > fmax) break;
+    const x = X(f), y = Y(Math.min(R, amp[k] * 100));
+    started ? g.lineTo(x, y) : g.moveTo(x, y); started = true;
+  }
+  g.stroke();
+  // weighting curve (0 dB = top)
+  g.strokeStyle = css('--accent2'); g.lineWidth = 1; g.beginPath();
+  for (let i = 0; i <= 200; i++) {
+    const f = fmin * Math.pow(fmax / fmin, i / 200), y = padT + H - weightLin(f) * H;
+    i ? g.lineTo(X(f), y) : g.moveTo(X(f), y);
+  }
+  g.stroke();
+  g.fillStyle = css('--dim'); g.textAlign = 'right'; g.fillText('Hz', w - 4, h - 4);
+}
+
+function drawDrift() {
+  const { g, w, h } = setupCanvas($('driftChart'));
+  const padL = 52, padB = 18, padT = 6, W = w - padL - 6, H = h - padB - padT;
+  const hist = S.history;
+  grid(g, padL, padT, W, H);
+  if (hist.length < 2) { axisMsg(g, w, h, 'No data yet'); return; }
+  let mx = tol() * 1.2;
+  for (const p of hist) mx = Math.max(mx, Math.abs(p.err));
+  const scales = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20];
+  const R = scales.find(s => mx <= s * 0.95) || 20;
+  const Y = v => padT + H / 2 - v / R * H / 2;
+  const now = hist[hist.length - 1].t;
+  const X = t => padL + W - (now - t) / 120 * W;
+  g.fillStyle = 'rgba(62,207,142,.15)'; g.fillRect(padL, Y(tol()), W, Y(-tol()) - Y(tol()));
+  g.fillStyle = css('--dim'); g.font = '11px -apple-system, sans-serif'; g.textAlign = 'right';
+  for (const v of [R, R / 2, 0, -R / 2, -R]) g.fillText((v > 0 ? '+' : '') + (+v.toFixed(3)) + '%', padL - 4, Y(v) + 4);
+  g.textAlign = 'center';
+  for (let s = 0; s <= 120; s += 30) g.fillText(s ? '-' + s + 's' : 'now', X(now - s), h - 4);
+  g.strokeStyle = css('--warn'); g.lineWidth = 1.6; g.beginPath();
+  hist.forEach((p, i) => { const x = X(p.t), y = Y(Math.max(-R, Math.min(R, p.err))); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.stroke();
+}
+
+function grid(g, x, y, W, H) {
+  g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
+  g.strokeRect(x + 0.5, y + 0.5, W, H);
+  g.beginPath(); g.moveTo(x, y + H / 2 + 0.5); g.lineTo(x + W, y + H / 2 + 0.5); g.stroke();
+}
+function axisMsg(g, w, h, msg) {
+  g.fillStyle = css('--dim'); g.font = '13px -apple-system, sans-serif'; g.textAlign = 'center';
+  g.fillText(msg, w / 2, h / 2);
+}
+
+function rating(p) {
+  // rough guide for DIN/IEC weighted peak values of consumer/pro tape machines
+  if (p < 0.06) return ['excellent', css('--ok')];
+  if (p < 0.12) return ['very good', css('--ok')];
+  if (p < 0.2) return ['good', '#a6d96a'];
+  if (p < 0.35) return ['fair', css('--warn')];
+  return ['poor', css('--bad')];
+}
+
+function peakHint(f) {
+  const mech = mechFreqs();
+  for (const m of mech) for (let hN = 1; hN <= 3; hN++) {
+    if (Math.abs(f / (m.f * hN) - 1) < 0.06) {
+      const which = hN === 1 ? 'once-per-revolution' : `${hN}× per revolution`;
+      return m.name === 'Capstan'
+        ? `Matches capstan rotation (${which}). Check the capstan shaft and flywheel for eccentricity or a bent shaft, the flywheel thrust bearing, and the belt.`
+        : `Matches pinch roller rotation (${which}). The roller may be hardened, glazed, out of round or dirty. Clean or replace it, and check its pressure.`;
+    }
+  }
+  if (f < 1) return 'Very slow wow: tape tension or holdback, reel or take-up torque, a sticky reel table, or tape pack/edge damage.';
+  if (f < 6) return 'Wow: usually rotating parts. Check the capstan/flywheel (eccentricity), belt (stretched, uneven, slipping), pinch roller (out of round) and idler.';
+  if (f < 40) return 'Flutter: motor cogging, belt slipping or a joined belt, a dirty or hardened pinch roller, idler wheel, servo hunting.';
+  return 'High-frequency flutter: scrape flutter (dirty heads or guides, tape friction), capstan bearing, motor noise or servo ripple.';
+}
+
+let lastPeaksHtml = '';
+function render() {
+  const r = S.result;
+  const nom = fnom();
+  $('nomHz').textContent = nom;
+  // level
+  const pk = S.peak, pkDb = 20 * Math.log10(pk || 1e-9);
+  $('levelBar').style.width = Math.min(100, Math.max(0, (pkDb + 60) / 60 * 100)) + '%';
+  $('levelBar').style.setProperty('--full', (100 / Math.max(0.01, Math.min(1, (pkDb + 60) / 60))) + '%');
+  $('lvlPeak').textContent = S.running ? pkDb.toFixed(1) + ' dBFS' : '—';
+  $('sr').textContent = S.fs ? (S.fs + ' Hz (analysis ' + S.fsd.toFixed(1) + ' Hz)') : '—';
+  $('dropouts').textContent = S.dropouts;
+
+  const warn = [];
+  if (r) {
+    $('lvlTone').textContent = r.toneRms > 0 ? (20 * Math.log10(r.toneRms * Math.SQRT2)).toFixed(1) + ' dBFS' : '—';
+    $('lvlPurity').textContent = (r.purity * 100).toFixed(0) + ' %';
+  }
+  const noSignal = S.running && pkDb < -55;
+  const noTone = S.running && !noSignal && r && r.purity < 0.5;
+  if (noSignal) warn.push('No signal. Check the cable, the input device and the playback level. On a Mac, check System Settings → Sound → Input as well.');
+  if (S.running && pk > 0.97) warn.push('Input is clipping. Turn the playback or input level down.');
+  if (noTone) {
+    const rf = S.roughF;
+    if (rf > 100 && Math.abs(rf / nom - 1) > 0.06)
+      warn.push(`No clean tone near ${nom} Hz. The strongest signal is around ${rf.toFixed(0)} Hz (${fmtPct((rf / nom - 1) * 100, 1)}). Check the tone frequency setting, or the speed is very far off.`);
+    else warn.push(`The tone near ${nom} Hz is weak or noisy (purity ${(r.purity * 100).toFixed(0)} %). Check level, cleaning, head contact and azimuth.`);
+  }
+  if (S.running && S.source === 'live' && pkDb > -55 && pkDb < -35) warn.push('The signal is quite low. Raise the level for steadier readings.');
+  $('warnings').innerHTML = warn.map(t => `<div>${t}</div>`).join('');
+
+  // speed
+  const adv = $('advice');
+  if (r && r.ready && !noSignal && !noTone) {
+    $('speedPct').textContent = fmtPct(r.err, 2);
+    $('speedHz').textContent = r.fShort.toFixed(2);
+    $('speedLong').textContent = fmtPct(r.errLong, 3);
+    $('speedDrift').textContent = r.drift !== undefined ? r.drift.toFixed(3) + ' % p-p' : '—';
+    const t = tol(), e = r.err;
+    $('speedPct').style.color = Math.abs(e) <= t ? css('--ok') : css('--warn');
+    drawGauge(e);
+    if (Math.abs(e) <= t) {
+      adv.className = 'advice ok';
+      adv.innerHTML = '✓ ON SPEED<small>The error is within ±' + t + ' %. ' + (Math.abs(e) > t / 3 ? 'You can fine-tune it closer to 0.' : 'No adjustment needed.') + '</small>';
+    } else if (e > 0) {
+      adv.className = 'advice fast';
+      adv.innerHTML = `▼ TOO FAST by ${e.toFixed(2)} %: SLOW IT DOWN<small>Turn the speed trimmer a little. If the needle moves left toward the centre, keep going.</small>`;
+    } else {
+      adv.className = 'advice slow';
+      adv.innerHTML = `▲ TOO SLOW by ${(-e).toFixed(2)} %: SPEED IT UP<small>Turn the speed trimmer a little. If the needle moves right toward the centre, keep going.</small>`;
+    }
+  } else {
+    $('speedPct').textContent = '—'; $('speedPct').style.color = '';
+    $('speedHz').textContent = '—'; $('speedLong').textContent = '—'; $('speedDrift').textContent = '—';
+    drawGauge();
+    adv.className = 'advice' + (noTone || noSignal ? ' far' : '');
+    adv.innerHTML = !S.running ? 'Stopped<small>Press Start and play the test tape.</small>'
+      : noSignal ? 'No signal<small>See the notes under Input signal.</small>'
+      : noTone ? 'Tone not found<small>See the notes under Input signal.</small>'
+      : 'Measuring…<small>Hold on a moment.</small>';
+  }
+
+  // W&F
+  const wf = r && r.wf && !noSignal && !noTone ? r.wf : null;
+  const f3 = v => v.toFixed(3) + ' %';
+  $('wfPeak').textContent = wf ? f3(wf.peak2s) : '—';
+  $('wfWrms').textContent = wf ? f3(wf.wrms) : '—';
+  $('wfUrms').textContent = wf ? f3(wf.urms) : '—';
+  $('wfWow').textContent = wf ? f3(wf.wow) : '—';
+  $('wfFlutter').textContent = wf ? f3(wf.flutter) : '—';
+  const rt = $('wfRating');
+  if (wf) { const [t, c] = rating(wf.peak2s); rt.textContent = t; rt.style.background = c + '33'; rt.style.color = c; }
+  else rt.textContent = '';
+  $('wfNote').textContent = wf ? `Analysis window ${(wf.N / S.fsd).toFixed(1)} s, resolution ${wf.df.toFixed(2)} Hz, band 0.5–200 Hz.`
+    : 'Analysis window: 4 s. The numbers settle about 4 s after the tone starts.';
+
+  // peaks / diagnosis
+  let html;
+  if (wf && r.peaks && r.peaks.length) {
+    html = r.peaks.map(p => `<li><b>${p.f < 10 ? p.f.toFixed(2) : p.f.toFixed(1)} Hz</b> · ${p.a.toFixed(3)} % peak` +
+      `<div class="hint">${peakHint(p.f)}</div></li>`).join('');
+    if (r.drift !== undefined && r.drift > tol())
+      html += `<li><b>Slow speed drift</b> · ${r.drift.toFixed(2)} % over 30 s<div class="hint">The speed is wandering. Possible causes: the motor is still warming up, a servo problem, or back tension changing between the start and end of the reel. Let the deck warm up before you set the speed.</div></li>`;
+  } else html = '<li class="hint">The strongest flutter components appear here while measuring.</li>';
+  if (html !== lastPeaksHtml) { $('peaks').innerHTML = html; lastPeaksHtml = html; }
+
+  drawDeviation();
+  drawSpectrum();
+  drawDrift();
+}
+
+function loop() {
+  if (!S.running) return;
+  const now = performance.now();
+  if (now - S.lastAnalysis > 250) { S.lastAnalysis = now; analyze(); render(); }
+  requestAnimationFrame(loop);
+}
+
+/* ===================================================================
+ * Audio graph
+ * =================================================================== */
+async function makeDemodNode(ctx) {
+  if (ctx.audioWorklet && window.AudioWorkletNode) {
+    try {
+      const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(url);
+      const node = new AudioWorkletNode(ctx, 'demod-proc', {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+        channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete'
+      });
+      node.port.onmessage = e => onBlock(e.data);
+      return { node, set: o => node.port.postMessage(o) };
+    } catch (e) { console.warn('AudioWorklet unavailable, using ScriptProcessor', e); }
+  }
+  const core = new DemodCore(ctx.sampleRate);
+  const node = ctx.createScriptProcessor(4096, 2, 1);
+  node.channelCountMode = 'explicit'; node.channelInterpretation = 'discrete';
+  node.onaudioprocess = e => {
+    const ch = [];
+    for (let c = 0; c < e.inputBuffer.numberOfChannels; c++) ch.push(e.inputBuffer.getChannelData(c));
+    core.process(ch);
+    const m = core.take(); if (m) onBlock(m);
+  };
+  return { node, set: o => core.set(o) };
+}
+
+function buildTestSignal(ctx) {
+  const nom = fnom();
+  const osc = ctx.createOscillator();
+  const lfoW = ctx.createOscillator(), gW = ctx.createGain();
+  const lfoF = ctx.createOscillator(), gF = ctx.createGain();
+  lfoW.connect(gW); gW.connect(osc.frequency);
+  lfoF.connect(gF); gF.connect(osc.frequency);
+  const tone = ctx.createGain(); tone.gain.value = 0.35;
+  osc.connect(tone);
+  const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource(); noise.buffer = buf; noise.loop = true;
+  const gN = ctx.createGain(); noise.connect(gN);
+  const out = ctx.createGain(); tone.connect(out); gN.connect(out);
+  const apply = () => {
+    const nom = fnom();
+    osc.frequency.value = nom * (1 + (parseFloat($('tSpeed').value) || 0) / 100);
+    lfoW.frequency.value = Math.max(0.05, parseFloat($('tWowF').value) || 1);
+    gW.gain.value = nom * (parseFloat($('tWowD').value) || 0) / 100;
+    lfoF.frequency.value = Math.max(0.05, parseFloat($('tFlF').value) || 10);
+    gF.gain.value = nom * (parseFloat($('tFlD').value) || 0) / 100;
+    // white noise RMS = 1/sqrt(3); tone RMS = 0.35/sqrt(2)
+    gN.gain.value = 0.35 / Math.SQRT2 * Math.sqrt(3) * Math.pow(10, (parseFloat($('tNoise').value) || -100) / 20);
+  };
+  apply();
+  [osc, lfoW, lfoF, noise].forEach(n => n.start());
+  return { out, apply, stop: () => [osc, lfoW, lfoF, noise].forEach(n => { try { n.stop(); } catch (e) {} }) };
+}
+
+async function start() {
+  const source = $('source').value;
+  S.source = source;
+  let fileBuf = null;
+  if (source === 'file') {
+    const f = $('file').files[0];
+    if (!f) { $('status').textContent = 'Choose an audio file first.'; return; }
+    fileBuf = await f.arrayBuffer();
+  }
+  let stream = null;
+  if (source === 'live') {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('status').textContent = 'Audio input is unavailable. Open this page over https:// or http://localhost (see the README).';
+      return;
+    }
+    const dev = $('device').value;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        deviceId: dev ? { exact: dev } : undefined,
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+        channelCount: { ideal: 2 }
+      } });
+    } catch (e) {
+      $('status').textContent = 'Could not open the audio input: ' + e.message;
+      return;
+    }
+    refreshDevices();
+  }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
+  await ctx.resume();
+  const demod = await makeDemodNode(ctx);
+  S.fref = fnom();
+  demod.set({ fref: S.fref, channel: $('channel').value });
+  const sink = ctx.createGain(); sink.gain.value = 0;
+  demod.node.connect(sink); sink.connect(ctx.destination);
+  let label = '';
+  if (source === 'live') {
+    const src = ctx.createMediaStreamSource(stream);
+    src.connect(demod.node);
+    const tr = stream.getAudioTracks()[0];
+    label = 'Listening to ' + (tr && tr.label ? tr.label : 'audio input');
+  } else if (source === 'test') {
+    S.test = buildTestSignal(ctx);
+    S.test.out.connect(demod.node);
+    label = 'Built-in test signal';
+  } else {
+    const ab = await ctx.decodeAudioData(fileBuf);
+    const src = ctx.createBufferSource(); src.buffer = ab;
+    src.connect(demod.node);
+    // monitor the file quietly so you can hear where you are
+    const mon = ctx.createGain(); mon.gain.value = 0.15; src.connect(mon); mon.connect(ctx.destination);
+    src.onended = () => { if (S.running) { $('status').textContent = 'End of file. The results above are from its last few seconds.'; stop(true); } };
+    src.start();
+    S.nodes.push(src);
+    label = 'Analyzing file: ' + $('file').files[0].name;
+  }
+  Object.assign(S, { ctx, node: demod, stream, running: true });
+  resetBuffers();
+  S.fs = ctx.sampleRate;
+  $('status').textContent = label + ' · ' + ctx.sampleRate + ' Hz';
+  $('startBtn').textContent = 'Stop'; $('startBtn').classList.add('running');
+  try { if (navigator.wakeLock) S.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  requestAnimationFrame(loop);
+}
+
+function stop(keepStatus) {
+  S.running = false;
+  if (S.test) { S.test.stop(); S.test = null; }
+  S.nodes.forEach(n => { try { n.stop(); } catch (e) {} }); S.nodes = [];
+  if (S.stream) S.stream.getTracks().forEach(t => t.stop());
+  if (S.ctx) S.ctx.close();
+  S.ctx = null; S.node = null; S.stream = null;
+  if (S.wakeLock) { S.wakeLock.release().catch(() => {}); S.wakeLock = null; }
+  $('startBtn').textContent = 'Start'; $('startBtn').classList.remove('running');
+  if (keepStatus !== true) $('status').textContent = 'Stopped.';
+  render();
+  $('advice').className = 'advice';
+  $('advice').innerHTML = 'Stopped<small>Press Start to measure again.</small>';
+}
+
+async function refreshDevices() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  const sel = $('device'), cur = sel.value;
+  sel.innerHTML = '<option value="">Default input</option>' +
+    devs.filter(d => d.deviceId && d.deviceId !== 'default')
+        .map((d, i) => `<option value="${d.deviceId}">${(d.label || 'Input ' + (i + 1)).replace(/</g, '&lt;')}</option>`).join('');
+  sel.value = cur;
+}
+
+/* ---------- UI wiring ---------- */
+function updateSourceUI() {
+  const s = $('source').value;
+  document.querySelectorAll('.live-only').forEach(e => e.classList.toggle('hidden', s !== 'live'));
+  document.querySelectorAll('.test-only').forEach(e => e.classList.toggle('hidden', s !== 'test'));
+  document.querySelectorAll('.file-only').forEach(e => e.classList.toggle('hidden', s !== 'file'));
+}
+$('source').addEventListener('change', () => { if (S.running) stop(); updateSourceUI(); });
+$('startBtn').addEventListener('click', () => S.running ? stop() : start().catch(e => { $('status').textContent = 'Error: ' + e.message; console.error(e); }));
+$('fnom').addEventListener('change', () => {
+  S.fref = fnom();
+  if (S.node) { S.node.set({ fref: S.fref }); resetBuffers(); }
+  if (S.test) S.test.apply();
+  render();
+});
+$('channel').addEventListener('change', () => { if (S.node) { S.node.set({ channel: $('channel').value }); resetBuffers(); } });
+$('tol').addEventListener('input', render);
+['tSpeed', 'tWowF', 'tWowD', 'tFlF', 'tFlD', 'tNoise'].forEach(id => $(id).addEventListener('input', () => S.test && S.test.apply()));
+['tapeSpeed', 'capD', 'rollD'].forEach(id => $(id).addEventListener('input', () => { lastPeaksHtml = ''; render(); }));
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
+window.addEventListener('resize', render);
+
+// remember settings
+const PERSIST = ['source', 'fnom', 'tol', 'channel', 'tapeSpeed', 'capD', 'rollD'];
+try {
+  const saved = JSON.parse(localStorage.getItem('wf-settings') || '{}');
+  PERSIST.forEach(id => { if (saved[id] !== undefined) $(id).value = saved[id]; });
+} catch (e) {}
+PERSIST.forEach(id => $(id).addEventListener('change', () => {
+  const o = {}; PERSIST.forEach(k => o[k] = $(k).value);
+  try { localStorage.setItem('wf-settings', JSON.stringify(o)); } catch (e) {}
+}));
+
+updateSourceUI();
+refreshDevices();
+render();
+</script>
+</body>
+</html>
